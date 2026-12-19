@@ -45,12 +45,20 @@ WEEK_CN = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 
 def find_base_content(date):
-    """自动找 content/ 下最近一期 < date 的 JSON。"""
+    """自动找 content/ 下最近一期 < date 的 JSON；回填场景（补跑历史日期）无更早
+    content 时，回退用最早一期作骨架并告警（正常每日运行不受影响）。"""
     best = None
+    earliest = None
     for fn in os.listdir(os.path.join(ROOT, 'content')):
-        if fn.endswith('.json') and len(fn) == 13 and fn[:8].isdigit() and fn[:8] < date:
-            if best is None or fn[:8] > best:
+        if fn.endswith('.json') and len(fn) == 13 and fn[:8].isdigit():
+            if fn[:8] < date and (best is None or fn[:8] > best):
                 best = fn[:8]
+            if earliest is None or fn[:8] < earliest:
+                earliest = fn[:8]
+    if best is None and earliest:
+        print('!! 回填模式：content/ 无早于 %s 的骨架，回退用最早一期 %s 继承'
+              % (date, earliest))
+        best = earliest
     return best
 
 
