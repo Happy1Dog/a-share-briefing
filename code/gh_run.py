@@ -113,12 +113,19 @@ def step7_build_site(date):
         shutil.rmtree(site)
     os.makedirs(os.path.join(site, 'archive'))
     dates = archive_dates()
-    cur = date[:4] + '-' + date[4:6] + '-' + date[6:]
+    run_d = date[:4] + '-' + date[4:6] + '-' + date[6:]
+    # 首页永远是「最新一期」而非本次运行日——补跑历史日期时不得劫持首页
+    # （2026-12-19 实锤：12/15 回填重跑把首页顶成了 12/15）
+    cur = max(dates + [run_d]) if dates else run_d
 
     sys.path.insert(0, BASE)
     import inject_gh_nav
 
     # index.html = 最新一期
+    final = find_final_html(cur.replace('-', ''))
+    if not final:
+        print('[gh_run] !! 未找到 %s 的 final HTML' % cur)
+        sys.exit(1)
     with open(final, 'r', encoding='utf-8') as f:
         html = f.read()
     html = inject_gh_nav.inject(html, prefix='', dates=dates, current=cur)
