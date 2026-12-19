@@ -137,9 +137,10 @@ def main():
     with open(content_path, 'r', encoding='utf-8') as f:
         skeleton = json.load(f)
 
-    api_key = os.environ.get('LLM_API_KEY', '')
-    model = os.environ.get('LLM_MODEL', 'glm-4-flash')
-    base_url = os.environ.get('LLM_BASE_URL', 'https://open.bigmodel.cn/api/paas/v4')
+    api_key = os.environ.get('LLM_API_KEY') or ''
+    # 用 or 而非 get 默认值：CI 里未配置的 secret 会展开为空字符串，get 的默认值会被覆盖
+    model = os.environ.get('LLM_MODEL') or 'glm-4-flash'
+    base_url = os.environ.get('LLM_BASE_URL') or 'https://open.bigmodel.cn/api/paas/v4'
 
     if not api_key:
         print('[llm] LLM_API_KEY 未设置 → 降级：继承骨架内容不重写')
