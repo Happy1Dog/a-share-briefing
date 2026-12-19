@@ -158,12 +158,12 @@ def run_checks(html_path, data):
 
         _H = _ns(html)
         _bad = []
-        for _f in ('analysis', 'us_stock', 'us_bond', 'oil', 'other_assets'):
+        for _f in ('analysis', 'us_stock', 'us_bond', 'oil', 'other_assets', 'news'):
             _t = _ns(_c.get(_f, ''))
             if _t and _t[:60] not in _H:
                 _bad.append(_f)
         check('V14', '长文字区已按 content 重写', not _bad,
-              ('未生效: %s' % ', '.join(_bad)) if _bad else '5 字段探针全部命中')
+              ('未生效: %s' % ', '.join(_bad)) if _bad else '6 字段探针全部命中')
     else:
         check('V14', '长文字区已按 content 重写', True, '(无 content JSON，跳过)')
 

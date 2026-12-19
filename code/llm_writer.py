@@ -29,7 +29,9 @@ except ImportError:
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE)
 
-FIELDS = ['us_stock', 'us_bond', 'oil', 'other_assets', 'analysis']
+FIELDS = ['us_stock', 'us_bond', 'oil', 'other_assets', 'analysis', 'news']
+# news 允许为空（快讯材料缺失时骨架里留补课说明块，不硬造）
+_OPTIONAL = {'news'}
 
 # 纯文本字段的 HTML 包装壳（LLM 输出正文；骨架里这些字段是带样式的 HTML 块，
 # 不包装会导致版式塌掉。已有 HTML（'<' 开头）则原样保留）
@@ -39,6 +41,9 @@ _WRAP = {
     'oil': ('<div style="background:#f7f8fa;border:1px solid #e6e9ef;border-radius:8px;padding:14px 16px;margin:12px 0;">\n', '\n</div>'),
     'other_assets': ('<div style="background:#f7f8fa;border:1px solid #e6e9ef;border-radius:8px;padding:14px 16px;margin:12px 0;">\n', '\n</div>'),
     'analysis': ('<div class="analysis">\n', '\n</div>'),
+    # news：自带栏目标题 h2（gen_briefing 从 1.2 锚点起整段替换）
+    'news': ('<h2 style="font-size:19px;color:#0b3d91;margin-top:30px;padding-top:8px;'
+             'border-top:1px solid #e6e9ef;">② 本周核心新闻</h2>\n', ''),
 }
 _P_OPEN = '<p style="margin:6px 0;font-size:13px;line-height:1.7;">'
 _P_CLOSE = '</p>'
@@ -102,22 +107,28 @@ def build_summary(snap):
 
 def build_prompt(skeleton, summary):
     style = {f: skeleton.get(f, '') for f in FIELDS}
+    material = skeleton.get('_news_material') or []
+    material_text = '\n'.join(material) if material else '（无，快讯抓取失败）'
     return (
         '你是一只A股信息差简报的内容撰写引擎。今天是简报日，A股数据为上一交易日收盘，'
         '海外数据为最新隔夜。只依据下方【隔夜数据摘要】撰写，不得编造摘要以外的数字。\n\n'
         '【上一期内容（供参考文风与连续性，数字已过时，禁止照抄）】\n'
         + json.dumps(style, ensure_ascii=False, indent=1) + '\n\n'
         '【隔夜数据摘要】\n' + summary + '\n\n'
+        '【新闻快讯材料（news 栏唯一依据，不得编造材料以外的事项）】\n'
+        + material_text + '\n\n'
         '【要求】\n'
-        '1. 只输出一个 JSON 对象，五个键：us_stock, us_bond, oil, other_assets, analysis。\n'
+        '1. 只输出一个 JSON 对象，六个键：us_stock, us_bond, oil, other_assets, analysis, news。\n'
         '2. us_stock：美股隔夜（纳指、英伟达），点评涨跌原因与对A股科技股的传导。\n'
         '3. us_bond：美债收益率变动及其含义。\n'
         '4. oil：原油走势与宏观含义。\n'
         '5. other_assets：黄金/比特币/人民币/港股等其余资产一句话各带数字。\n'
         '6. analysis：以「上一交易日A股收盘复盘 + 今日盘前关注」视角写核心信息差，'
         '200-400字，结合摘要数字，给出今日关注点。\n'
-        '7. 每个字段120-250字，中文，直接输出正文（不要小标题编号），数字必须来自摘要。\n'
-        '8. 严禁输出 JSON 以外的任何文字。'
+        '7. news：从【新闻快讯材料】挑 4-6 条对 A 股影响最大的事项，每条 1-2 句'
+        '（一句话事实 + 一句话影响点评），按重要性排序；材料为空则返回空字符串。\n'
+        '8. 其余字段各120-250字，中文，直接输出正文（不要小标题编号），数字必须来自摘要。\n'
+        '9. 严禁输出 JSON 以外的任何文字。'
     )
 
 
@@ -126,10 +137,10 @@ def _extract_json(text):
     if not m:
         raise ValueError('no json object in reply')
     obj = json.loads(m.group(0))
-    missing = [f for f in FIELDS if not obj.get(f)]
+    missing = [f for f in FIELDS if f not in _OPTIONAL and not obj.get(f)]
     if missing:
         raise ValueError('missing fields: %s' % missing)
-    return {f: str(obj[f]).strip() for f in FIELDS}
+    return {f: str(obj.get(f, '')).strip() for f in FIELDS}
 
 
 def call_llm(prompt, api_key, model, base_url):
@@ -182,13 +193,18 @@ def main():
             except Exception as e:
                 print('[llm] 第 %d 次调用/解析失败: %s' % (attempt, e))
         if fields:
-            skeleton.update({f: _wrap_field(f, fields[f]) for f in FIELDS})
+            # news 为可选：LLM 返回空串时保留骨架里的补课说明块，不用空值覆盖
+            skeleton.update({f: _wrap_field(f, fields[f]) for f in FIELDS
+                             if fields[f] or f not in _OPTIONAL})
             skeleton.pop('_盘前待重写', None)
             skeleton.pop('_llm_fallback', None)
-            print('[llm] 已重写字段: %s（model=%s）' % (', '.join(FIELDS), model))
+            print('[llm] 已重写字段: %s（model=%s）'
+                  % (', '.join(f for f in FIELDS if fields[f] or f not in _OPTIONAL), model))
         else:
             skeleton['_llm_fallback'] = 'api_failed'
             print('[llm] 降级：继承骨架内容（_llm_fallback=api_failed）')
+
+    skeleton.pop('_news_material', None)  # 撰写材料不进成品 content
 
     with open(content_path, 'w', encoding='utf-8') as f:
         json.dump(skeleton, f, ensure_ascii=False, indent=1)
