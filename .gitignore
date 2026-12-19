@@ -1,0 +1,9 @@
+# token 配置由 CI 从 Secrets 写入，永不入库
+code/tushare_config.json
+code/fred_config.json
+code/smtp_config.json
+code/cloud_config.json
+
+__pycache__/
+*.pyc
+.DS_Store

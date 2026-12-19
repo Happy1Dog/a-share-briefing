@@ -1,0 +1,54 @@
+name: A股信息差简报 · 每日盘前版
+
+on:
+  schedule:
+    # 北京时间每天 06:00 = UTC 22:00（GitHub cron 可能有 0-20 分钟延迟）
+    - cron: '0 22 * * *'
+  workflow_dispatch: {}   # 手动触发（试跑用）
+
+permissions:
+  contents: write         # 回写数据缓存 + 推 gh-pages
+
+concurrency:
+  group: briefing
+  cancel-in-progress: false
+
+jobs:
+  briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt
+
+      - name: 生成简报（交易日判定→抓数→LLM撰写→生成→校验→构建站点）
+        env:
+          TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+          FRED_API_KEY:  ${{ secrets.FRED_API_KEY }}
+          LLM_API_KEY:   ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL:     ${{ vars.LLM_MODEL }}
+          LLM_BASE_URL:  ${{ vars.LLM_BASE_URL }}
+        run: python code/gh_run.py
+
+      - name: 回写数据缓存与产物（自续数据链与模板链）
+        run: |
+          git config user.name  "briefing-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/ content/ output/ site/
+          git diff --cached --quiet || git commit -m "briefing $(date +%F) [skip ci]"
+          git push
+
+      - name: 发布到 GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          publish_branch: gh-pages
+          force_orphan: true
+          commit_message: 'publish ${{ github.run_id }}'
