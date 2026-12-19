@@ -4,7 +4,12 @@ on:
   schedule:
     # 北京时间每天 06:00 = UTC 22:00（GitHub cron 可能有 0-20 分钟延迟）
     - cron: '0 22 * * *'
-  workflow_dispatch: {}   # 手动触发（试跑用）
+  workflow_dispatch:
+    inputs:
+      date:
+        description: '强制指定简报日 YYYYMMDD（测试用；留空=今天，自动判交易日）'
+        required: false
+        default: ''
 
 permissions:
   contents: write         # 回写数据缓存 + 推 gh-pages
@@ -34,7 +39,12 @@ jobs:
           LLM_API_KEY:   ${{ secrets.LLM_API_KEY }}
           LLM_MODEL:     ${{ vars.LLM_MODEL }}
           LLM_BASE_URL:  ${{ vars.LLM_BASE_URL }}
-        run: python code/gh_run.py
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.date }}" ]; then
+            ARGS="--date ${{ github.event.inputs.date }} --skip-trade-check"
+          fi
+          python code/gh_run.py $ARGS
 
       - name: 回写数据缓存与产物（自续数据链与模板链）
         run: |
