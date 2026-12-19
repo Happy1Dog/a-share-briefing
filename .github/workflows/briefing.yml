@@ -1,9 +1,8 @@
 name: A股信息差简报 · 每日盘前版
 
+# 2026-12-19 用户决定：GitHub 定时推送停用，主线收敛回 WorkBuddy 本地版
+# （读 D:/Stock_Database 主库）。workflow_dispatch 保留，仅供手动测试。
 on:
-  schedule:
-    # 北京时间每天 06:00 = UTC 22:00（GitHub cron 可能有 0-20 分钟延迟）
-    - cron: '0 22 * * *'
   workflow_dispatch:
     inputs:
       date:
