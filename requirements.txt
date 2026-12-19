@@ -2,3 +2,4 @@ tushare>=1.4.0
 pandas
 chinese-calendar
 requests
+six
