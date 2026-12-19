@@ -160,7 +160,7 @@ def main():
         ('Step 2 盘前数据层', [PY, os.path.join(BASE, 'build_premarket.py'), '--date', date]),
         ('Step 3 LLM 内容撰写', [PY, os.path.join(BASE, 'llm_writer.py'), '--date', date]),
         ('Step 4 生成 HTML', [PY, os.path.join(BASE, 'gen_briefing.py'), '--date', date,
-                              '--content', 'content/%s.json' % date]),
+                              '--content', 'content/%s.json' % date, '--overwrite']),
         ('Step 5 防错校验', [PY, os.path.join(BASE, 'verify_briefing.py'), '--date', date]),
     ]
     for name, cmd in steps:

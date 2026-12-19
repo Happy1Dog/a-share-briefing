@@ -86,21 +86,35 @@ def build_premarket_snapshot(date):
     snap['mode'] = 'premarket'
 
     # 海外序列追加 data_date 之后的新行（今日凌晨隔夜收盘）
+    # 回填检测（2026-12-19 实锤：补跑历史日期时把"今天"的最新隔夜追加进去，
+    # 导致 12/15 简报里出现 12/18 美股收盘数据）：库内 A股末项 > data_date
+    # 说明是补跑，海外一律以 data_date 截断为准（该日美股收盘 = 当时可见的最新隔夜）
+    sh_store = load_store('index_sh')
+    backfill = bool(sh_store['dates']) and sh_store['dates'][-1] > data_date
     summary = []
-    for key in SERIES_SIMPLE + ['hsi']:
-        st = load_store(key)
-        extra = [(d, v) for d, v in zip(st['dates'], st['close'])
-                 if d > data_date and v is not None]
-        n_new = 0
-        if extra:
-            have = set(snap[key]['dates'])
-            add = [(d, v) for d, v in extra if d not in have]
-            n_new = len(add)
-            snap[key]['dates'] += [a[0] for a in add]
-            snap[key]['close'] += [a[1] for a in add]
-        last_d = snap[key]['dates'][-1] if snap[key]['dates'] else '-'
-        last_v = snap[key]['close'][-1] if snap[key]['close'] else None
-        summary.append('%s: 末项 %s = %s（隔夜新增 %d 行）' % (key, last_d, last_v, n_new))
+    if backfill:
+        print('[盘前] 回填模式：库内末项 %s > data_date %s，跳过隔夜追加（海外同样截至 data_date）'
+              % (sh_store['dates'][-1], data_date))
+        for key in SERIES_SIMPLE + ['hsi']:
+            st = snap[key]
+            summary.append('%s: 末项 %s = %s（回填：截至 %s，无隔夜追加）'
+                           % (key, st['dates'][-1] if st['dates'] else '-',
+                              st['close'][-1] if st['close'] else None, data_date))
+    else:
+        for key in SERIES_SIMPLE + ['hsi']:
+            st = load_store(key)
+            extra = [(d, v) for d, v in zip(st['dates'], st['close'])
+                     if d > data_date and v is not None]
+            n_new = 0
+            if extra:
+                have = set(snap[key]['dates'])
+                add = [(d, v) for d, v in extra if d not in have]
+                n_new = len(add)
+                snap[key]['dates'] += [a[0] for a in add]
+                snap[key]['close'] += [a[1] for a in add]
+            last_d = snap[key]['dates'][-1] if snap[key]['dates'] else '-'
+            last_v = snap[key]['close'][-1] if snap[key]['close'] else None
+            summary.append('%s: 末项 %s = %s（隔夜新增 %d 行）' % (key, last_d, last_v, n_new))
     return snap, data_date, summary
 
 

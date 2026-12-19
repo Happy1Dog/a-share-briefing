@@ -215,8 +215,12 @@ def _find_latest_template(exclude_date=None):
                     outs.append(os.path.join(ddir, f))
     if not outs:
         raise FileNotFoundError('未找到任何 final HTML 模板')
-    outs.sort()
-    return outs[-1]
+    # 原版 final 优先于 _vN 版本（2026-12-19 实锤：'final_X_v2.html' 字符串排序
+    # 恰好排在 'final_X.html' 之后且大于下一期日期目录，v2 残留会被误选为模板）
+    plain = [p for p in outs if not re.search(r'_v\d+\.html$', p)]
+    pool = plain if plain else outs
+    pool.sort()
+    return pool[-1]
 
 
 def _fmt_date(d):
@@ -559,22 +563,23 @@ def _apply_content(html, content, date):
     if 'opinion' in content and content['opinion']:
         html = re.sub(r'<!-- 机构观点 -->[\s\S]*?(?=<!-- 龙头股温度)',
                       '<!-- 机构观点 -->\n' + content['opinion'] + '\n\n', html, count=1)
-    # 美股
+    # 美股（2026-12-19 修复：替换必须回写锚点注释，否则模板链一代丢失一个锚，
+    # 四段行情文字自 12/5 起静默停更——V14 校验即为此而设）
     if 'us_stock' in content and content['us_stock']:
         html = re.sub(r'<!-- 美股（必须披露） -->[\s\S]*?(?=<!-- 关键行情详述：美债 -->)',
-                      content['us_stock'] + '\n\n', html, count=1)
+                      '<!-- 美股（必须披露） -->\n' + content['us_stock'] + '\n\n', html, count=1)
     # 美债
     if 'us_bond' in content and content['us_bond']:
         html = re.sub(r'<!-- 关键行情详述：美债 -->[\s\S]*?(?=<!-- 原油)',
-                      content['us_bond'] + '\n\n', html, count=1)
+                      '<!-- 关键行情详述：美债 -->\n' + content['us_bond'] + '\n\n', html, count=1)
     # 原油
     if 'oil' in content and content['oil']:
         html = re.sub(r'<!-- 原油[\s\S]*?(?=<!-- 其余资产简列)',
-                      content['oil'] + '\n\n', html, count=1)
+                      '<!-- 原油 -->\n' + content['oil'] + '\n\n', html, count=1)
     # 其余资产简列
     if 'other_assets' in content and content['other_assets']:
         html = re.sub(r'<!-- 其余资产简列[\s\S]*?(?=<!-- 其余资产 · 近一年走势图 -->)',
-                      content['other_assets'] + '\n\n', html, count=1)
+                      '<!-- 其余资产简列 -->\n' + content['other_assets'] + '\n\n', html, count=1)
     return html
 
 

@@ -31,6 +31,31 @@ ROOT = os.path.dirname(BASE)
 
 FIELDS = ['us_stock', 'us_bond', 'oil', 'other_assets', 'analysis']
 
+# 纯文本字段的 HTML 包装壳（LLM 输出正文；骨架里这些字段是带样式的 HTML 块，
+# 不包装会导致版式塌掉。已有 HTML（'<' 开头）则原样保留）
+_WRAP = {
+    'us_stock': ('<div class="alert-orange">\n', '\n</div>'),
+    'us_bond': ('<div style="background:#fdf2f2;border:1px solid #f3c6c6;border-left:4px solid #c0392b;border-radius:0 6px 6px 0;padding:14px 16px;margin:12px 0;">\n', '\n</div>'),
+    'oil': ('<div style="background:#f7f8fa;border:1px solid #e6e9ef;border-radius:8px;padding:14px 16px;margin:12px 0;">\n', '\n</div>'),
+    'other_assets': ('<div style="background:#f7f8fa;border:1px solid #e6e9ef;border-radius:8px;padding:14px 16px;margin:12px 0;">\n', '\n</div>'),
+    'analysis': ('<div class="analysis">\n', '\n</div>'),
+}
+_P_OPEN = '<p style="margin:6px 0;font-size:13px;line-height:1.7;">'
+_P_CLOSE = '</p>'
+
+
+def _wrap_field(field, text):
+    """LLM 纯文本 → 模板同款 HTML 块（多段按空行拆 <p>；已是 HTML 则不动）。"""
+    text = (text or '').strip()
+    if not text:
+        return text
+    if text.startswith('<'):
+        return text
+    pre, post = _WRAP[field]
+    paras = [p.strip() for p in re.split(r'\n\s*\n', text) if p.strip()]
+    body = '\n'.join(_P_OPEN + p.replace('\n', '<br>') + _P_CLOSE for p in paras)
+    return pre + body + post
+
 LAB = {'ixic': '纳斯达克', 'nvda': '英伟达', 'hsi': '恒生指数(昨收)',
        'ust10': '美债10Y收益率', 'oil': 'WTI原油', 'gold': 'COMEX黄金',
        'btc': '比特币IBIT', 'cny': '离岸人民币(USDCNH)'}
@@ -157,7 +182,7 @@ def main():
             except Exception as e:
                 print('[llm] 第 %d 次调用/解析失败: %s' % (attempt, e))
         if fields:
-            skeleton.update(fields)
+            skeleton.update({f: _wrap_field(f, fields[f]) for f in FIELDS})
             skeleton.pop('_盘前待重写', None)
             skeleton.pop('_llm_fallback', None)
             print('[llm] 已重写字段: %s（model=%s）' % (', '.join(FIELDS), model))

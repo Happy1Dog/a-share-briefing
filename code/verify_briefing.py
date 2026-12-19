@@ -145,6 +145,28 @@ def run_checks(html_path, data):
         n_canvas = len(re.findall(r'<canvas', html))
         check('V13', '图表区结构完整', n_canvas >= 11, 'canvas 共 %d 个（含 4 主图 + 7 mini）' % n_canvas)
 
+    # V14 长文字区已按 content JSON 重写（防替换锚点丢失后静默空转——
+    # 2026-12-19 实锤：美股/美债/原油/其余资产四锚点在模板链中丢失，五个
+    # 文本段替换全部 no-op，页面文字停留在旧期，结构校验全过、无人发现）
+    cpath = os.path.join(ROOT, 'content', '%s.json' % date)
+    if os.path.exists(cpath):
+        with open(cpath, 'r', encoding='utf-8') as f:
+            _c = json.load(f)
+
+        def _ns(t):
+            return re.sub(r'\s+', '', re.sub(r'<[^>]+>', '', t or ''))
+
+        _H = _ns(html)
+        _bad = []
+        for _f in ('analysis', 'us_stock', 'us_bond', 'oil', 'other_assets'):
+            _t = _ns(_c.get(_f, ''))
+            if _t and _t[:60] not in _H:
+                _bad.append(_f)
+        check('V14', '长文字区已按 content 重写', not _bad,
+              ('未生效: %s' % ', '.join(_bad)) if _bad else '5 字段探针全部命中')
+    else:
+        check('V14', '长文字区已按 content 重写', True, '(无 content JSON，跳过)')
+
     return results
 
 

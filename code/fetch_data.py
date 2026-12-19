@@ -401,9 +401,13 @@ def build_snapshot(target):
     # 恒生科技：tushare 常无数据，保持空（内容层可修正）
     out['hstech'] = {'dates': [], 'close': []}
 
-    # 简单序列全量（近一年）
+    # 简单序列（近一年）——必须按 target 截断（2026-12-19 实锤：回填历史日期时
+    # 全量带入库内更新的海外数据，12/15 快照里出现 12/18 美股收盘）
     for key in SERIES_SIMPLE:
-        out[key] = {'dates': load_store(key)['dates'], 'close': load_store(key)['close']}
+        st = load_store(key)
+        ds = [d for d in st['dates'] if d <= target]
+        cs = [v for d, v in zip(st['dates'], st['close']) if d <= target]
+        out[key] = {'dates': ds, 'close': cs}
 
     # 当日涨跌家数/涨跌停/成交额前十（单日抓取，廉价）
     print('[snapshot] 抓取 %s 当日涨跌家数/涨跌停/成交额前十 ...' % target)
