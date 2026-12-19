@@ -38,9 +38,10 @@ def inject(html, prefix='', dates=None, current=None):
     if not dates:
         dates = [current] if current else []
     bar = _bar(prefix, dates, current)
-    if '</body>' in html:
-        return re.sub(r'</body>', bar + '\n</body>', html, count=1)
-    return html + bar
+    m = re.search(r'<body[^>]*>', html)
+    if m:
+        return html[:m.end()] + '\n' + bar + html[m.end():]
+    return bar + html
 
 
 if __name__ == '__main__':
