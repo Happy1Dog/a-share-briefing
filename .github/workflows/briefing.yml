@@ -45,6 +45,7 @@ jobs:
           git push
 
       - name: 发布到 GitHub Pages
+        if: ${{ hashFiles('site/index.html') != '' }}
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
